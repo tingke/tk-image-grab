@@ -1,0 +1,38 @@
+{
+  "name": "tk-image-grab",
+  "description": "扫描当前页面的图片，按尺寸与格式筛选后一键下载归档",
+  "private": false,
+  "version": "0.1.0",
+  "type": "module",
+  "author": "tingke",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:tingke/tk-image-grab.git"
+  },
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox",
+    "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox",
+    "compile": "vue-tsc --noEmit",
+    "test:collect": "node --experimental-strip-types scripts/verify-collect.mjs",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "vue": "^3.5.29"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@wxt-dev/module-vue": "^1.0.3",
+    "jsdom": "^30.0.1",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.3",
+    "vite": "^8.1.5",
+    "vue-tsc": "^3.2.5",
+    "web-ext": "^10.5.0",
+    "wxt": "^0.21.3"
+  }
+}

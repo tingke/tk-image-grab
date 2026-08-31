@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1280">
+<title>ImageGrab — Chrome 商店截图</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 1280px; height: 800px;
+    background: #e5e7eb;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ===== 浏览器顶栏 ===== */
+  .chrome-bar {
+    height: 36px;
+    background: #dee1e6;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .traffic { display: flex; gap: 8px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .dot.r { background: #ef4444; } .dot.y { background: #eab308; } .dot.g { background: #22c55e; }
+  .tab {
+    height: 26px; padding: 0 14px;
+    background: #fff; border-radius: 6px 6px 0 0;
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: #374151; min-width: 220px;
+  }
+  .tab-favicon { width: 16px; height: 16px; border-radius: 3px; background: linear-gradient(135deg,#60a5fa,#3b82f6); }
+  .addr-bar {
+    flex: 1; height: 28px; background: #fff; border-radius: 6px;
+    display: flex; align-items: center; padding: 0 12px;
+    font-size: 13px; color: #6b7280;
+  }
+  .ext-icon { width: 22px; height: 22px; border-radius: 5px; margin-left: 4px; }
+
+  /* ===== 主区域 ===== */
+  .main { flex: 1; display: flex; overflow: hidden; }
+
+  /* 页面内容（模拟） */
+  .page {
+    flex: 1; background: #fff;
+    padding: 24px 32px;
+    overflow: hidden;
+  }
+  .page h1 { font-size: 22px; font-weight: 700; color: #111827; margin-bottom: 16px; }
+  .page-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .page-card {
+    aspect-ratio: 4/3; border-radius: 8px;
+    background: linear-gradient(135deg, #f3f4f6, #e5e7eb);
+    position: relative;
+    overflow: hidden;
+  }
+  .page-card::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(135deg,
+      rgba(168,85,247,.08), rgba(124,58,237,.06));
+  }
+  .card-label {
+    position: absolute; bottom: 8px; left: 8px;
+    font-size: 11px; color: #9ca3af; background: rgba(255,255,255,.85);
+    padding: 2px 6px; border-radius: 4px;
+  }
+
+  /* ===== 侧边栏 ===== */
+  .sidebar {
+    width: 380px; background: #0d0d0d;
+    border-left: 1px solid #27272a;
+    display: flex; flex-direction: column;
+    flex-shrink: 0;
+  }
+  .sb-header {
+    padding: 14px 16px 10px;
+    border-bottom: 1px solid #27272a;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .sb-title { font-size: 14px; font-weight: 600; color: #f3f4f6; }
+  .sb-badge {
+    font-size: 11px; color: #a78bfa; background: rgba(168,85,247,.12);
+    padding: 2px 8px; border-radius: 999px;
+  }
+
+  /* 筛选栏 */
+  .filters {
+    padding: 10px 16px;
+    display: flex; flex-wrap: wrap; gap: 6px;
+    border-bottom: 1px solid #27272a;
+  }
+  .chip {
+    font-size: 11px; padding: 4px 10px; border-radius: 6px;
+    cursor: default; white-space: nowrap;
+  }
+  .chip.active { background: #7c3aed; color: #fff; }
+  .chip.inactive { background: #27272a; color: #a1a1aa; }
+  .chip-input {
+    width: 52px; background: #18181b; border: 1px solid #3f3f46;
+    border-radius: 6px; color: #e4e4e7; font-size: 11px;
+    padding: 4px 6px; text-align: center;
+  }
+
+  /* 图片网格 */
+  .grid {
+    flex: 1; overflow-y: auto;
+    padding: 10px 16px;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    align-content: start;
+  }
+  .img-card {
+    background: #18181b; border-radius: 8px; overflow: hidden;
+    border: 1px solid transparent;
+    transition: border-color .15s;
+  }
+  .img-card.selected { border-color: #7c3aed; }
+  .img-thumb {
+    aspect-ratio: 4/3; background: linear-gradient(135deg, #27272a, #18181b);
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+  }
+  .thumb-placeholder {
+    width: 100%; height: 100%;
+    background: linear-gradient(135deg,
+      rgba(192,132,252,.07), rgba(124,58,237,.05));
+    display: flex; align-items: center; justify-content: center;
+  }
+  .thumb-icon { opacity: .25; }
+  .check {
+    position: absolute; top: 6px; right: 6px;
+    width: 18px; height: 18px; border-radius: 4px;
+    background: rgba(0,0,0,.55); display: flex;
+    align-items: center; justify-content: center;
+  }
+  .check.on { background: #7c3aed; }
+  .img-info { padding: 6px 8px; display: flex; justify-content: space-between; align-items: center; }
+  .img-name { font-size: 10px; color: #a1a1aa; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .img-size { font-size: 10px; color: #71717a; }
+
+  /* 底部操作栏 */
+  .actions {
+    padding: 10px 16px 14px;
+    border-top: 1px solid #27272a;
+    display: flex; gap: 8px;
+  }
+  .btn {
+    flex: 1; padding: 8px 0; border-radius: 8px;
+    font-size: 12px; font-weight: 500; text-align: center;
+    cursor: default; border: none;
+  }
+  .btn-primary { background: #7c3aed; color: #fff; }
+  .btn-secondary { background: #27272a; color: #d4d4d8; }
+  .btn-sm {
+    flex: 0 0 auto; padding: 8px 12px; border-radius: 8px;
+    font-size: 11px; background: #27272a; color: #a1a1aa;
+    border: none; cursor: default;
+  }
+</style>
+</head>
+<body>
+
+<!-- 浏览器顶栏 -->
+<div class="chrome-bar">
+  <div class="traffic"><div class="dot r"></div><div class="dot y"></div><div class="dot g"></div></div>
+  <div class="tab">
+    <span class="tab-favicon"></span>
+    Unsplash – Photos
+  </div>
+  <div class="addr-bar">https://unsplash.com/t/nature</div>
+  <!-- 扩展图标 -->
+  <svg class="ext-icon" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="eg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c084fc"/><stop offset="100%" stop-color="#7c3aed"/></linearGradient></defs>
+    <rect width="128" height="128" rx="28" fill="url(#eg)"/>
+    <rect x="24" y="20" width="80" height="60" rx="12" fill="none" stroke="#fff" stroke-width="9"/>
+    <circle cx="47" cy="42" r="7.5" fill="#fff"/><polygon points="35,72 58,47 81,72" fill="#fff"/>
+    <rect x="59" y="86" width="10" height="17" fill="#fff"/><polygon points="51,99 77,99 64,114" fill="#fff"/>
+  </svg>
+</div>
+
+<div class="main">
+
+  <!-- 左侧页面内容 -->
+  <div class="page">
+    <h1>Nature Photography Collection</h1>
+    <div class="page-grid">
+      <div class="page-card"><span class="card-label">1920×1080 · JPEG</span></div>
+      <div class="page-card"><span class="card-label">2560×1440 · WebP</span></div>
+      <div class="page-card"><span class="card-label">1200×800 · PNG</span></div>
+      <div class="page-card"><span class="card-label">3840×2160 · AVIF</span></div>
+      <div class="page-card"><span class="card-label">1080×720 · GIF</span></div>
+      <div class="page-card"><span class="card-label">2048×1365 · JPEG</span></div>
+    </div>
+  </div>
+
+  <!-- 右侧 ImageGrab 侧边栏 -->
+  <div class="sidebar">
+    <div class="sb-header">
+      <span class="sb-title">ImageGrab</span>
+      <span class="sb-badge">6 张图片</span>
+    </div>
+
+    <div class="filters">
+      <span class="chip active">不限</span>
+      <span class="chip inactive">480p</span>
+      <span class="chip inactive">720p</span>
+      <span class="chip inactive">1080p</span>
+      <span class="chip inactive">2K</span>
+      <input class="chip-input" value="宽" readonly><input class="chip-input" value="高" readonly>
+      <span class="chip inactive">全部格式</span>
+      <span class="chip inactive">原格式</span>
+    </div>
+
+    <div class="grid">
+      <!-- 已选中的卡片 -->
+      <div class="img-card selected">
+        <div class="img-thumb">
+          <div class="thumb-placeholder">
+            <svg class="thumb-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          </div>
+          <div class="check on">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+        </div>
+        <div class="img-info">
+          <span class="img-name">photo-001.jpg</span>
+          <span class="img-size">1920×1080</span>
+        </div>
+      </div>
+
+      <div class="img-card selected">
+        <div class="img-thumb">
+          <div class="thumb-placeholder">
+            <svg class="thumb-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          </div>
+          <div class="check on">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+        </div>
+        <div class="img-info">
+          <span class="img-name">hero-banner.webp</span>
+          <span class="img-size">2560×1440</span>
+        </div>
+      </div>
+
+      <div class="img-card selected">
+        <div class="img-thumb">
+          <div class="thumb-placeholder">
+            <svg class="thumb-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          </div>
+          <div class="check on">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+        </div>
+        <div class="img-info">
+          <span class="img-name">landscape.png</span>
+          <span class="img-size">1200×800</span>
+        </div>
+      </div>
+
+      <div class="img-card">
+        <div class="img-thumb">
+          <div class="thumb-placeholder">
+            <svg class="thumb-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#52525b" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          </div>
+          <div class="check">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+        </div>
+        <div class="img-info">
+          <span class="img-name">thumbnail.gif</span>
+          <span class="img-size">1080×720</span>
+        </div>
+      </div>
+
+      <div class="img-card">
+        <div class="img-thumb">
+          <div class="thumb-placeholder">
+            <svg class="thumb-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#52525b" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          </div>
+          <div class="check">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+        </div>
+        <div class="img-info">
+          <span class="img-name">wallpaper.avif</span>
+          <span class="img-size">3840×2160</span>
+        </div>
+      </div>
+
+      <div class="img-card">
+        <div class="img-thumb">
+          <div class="thumb-placeholder">
+            <svg class="thumb-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#52525b" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          </div>
+          <div class="check">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+        </div>
+        <div class="img-info">
+          <span class="img-name">bg-pattern.jpg</span>
+          <span class="img-size">2048×1365</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-primary">下载选中 (3)</button>
+      <button class="btn btn-sm">全选</button>
+      <button class="btn btn-sm">反选</button>
+      <button class="btn btn-sm">清空</button>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c084fc" />
+      <stop offset="100%" stop-color="#7c3aed" />
+    </linearGradient>
+  </defs>
+
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#g)" />
+
+  <!-- 图片框 -->
+  <rect x="24" y="20" width="80" height="60" rx="12"
+        fill="none" stroke="#ffffff" stroke-width="9" />
+
+  <!-- 太阳 -->
+  <circle cx="47" cy="42" r="7.5" fill="#ffffff" />
+
+  <!-- 山峦 -->
+  <polygon points="35,72 58,47 81,72" fill="#ffffff" />
+
+  <!-- 下载箭头 -->
+  <rect x="59" y="86" width="10" height="17" fill="#ffffff" />
+  <polygon points="51,99 77,99 64,114" fill="#ffffff" />
+</svg>

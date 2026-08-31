@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink-950: #0d0d0d;
+  --color-ink-900: #131315;
+  --color-ink-800: #1c1c1e;
+  --color-ink-700: #26262a;
+  --color-ink-600: #33333a;
+  --color-ink-500: #4a4a52;
+
+  --color-brand: #a855f7;
+  --color-brand-light: #c084fc;
+  --color-brand-dark: #7c3aed;
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  html,
+  body {
+    @apply bg-ink-950 text-gray-200;
+    font-family:
+      ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-ink-600;
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-ink-500;
+  }
+}
