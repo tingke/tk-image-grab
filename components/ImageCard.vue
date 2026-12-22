@@ -13,6 +13,10 @@ const emit = defineEmits<{ toggle: [] }>();
 
 const failed = ref(false);
 
+// 微信图床已改写为 /0 原图，缩略图用页面上加载过的低清档，避免侧边栏
+// 一次性解码几十张几十 MB 的大图；其他站点 previewUrl 缺省回落原 URL
+const previewSrc = computed(() => props.image.previewUrl || props.image.url);
+
 const hasSize = computed(
   () => props.image.width > 0 || props.image.height > 0,
 );
@@ -51,7 +55,7 @@ const borderClass = computed(() =>
     >
       <img
         v-if="!failed"
-        :src="image.url"
+        :src="previewSrc"
         :alt="image.alt"
         loading="lazy"
         referrerpolicy="no-referrer"
@@ -111,7 +115,7 @@ const borderClass = computed(() =>
     <div class="aspect-square w-full bg-ink-800">
       <img
         v-if="!failed"
-        :src="image.url"
+        :src="previewSrc"
         :alt="image.alt"
         loading="lazy"
         referrerpolicy="no-referrer"

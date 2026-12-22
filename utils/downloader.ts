@@ -142,6 +142,21 @@ export async function downloadImages(
   let downgraded = 0;
   let dispatched = 0;
 
+  // 注册 url → 归档路径 映射（见 background 的 onDeterminingFilename）。
+  // 必须在任何 download() 发起前完成，否则 Content-Disposition 会抢先
+  // 把文件按服务器名（如 0.jpeg）平铺进下载根目录。
+  try {
+    const names: Record<string, string> = {};
+    for (const image of images) names[image.url] = `${folder}/${image.filename}`;
+    await browser.runtime.sendMessage({
+      type: 'imagegrab:register-names',
+      names,
+    });
+  }
+  catch {
+    // background 未就绪等场景：下载照常进行，仅丢失强制命名
+  }
+
   function report(): void {
     onProgress?.({
       total: images.length,
@@ -180,13 +195,24 @@ export async function downloadImages(
   return { total: images.length, dispatched, failed, downgraded };
 }
 
-/** 生成归档子目录名：ImageGrab/{hostname}-{YYYYMMDD-HHmm} */
-export function buildFolderName(hostname: string): string {
+/** 默认归档子目录名：YYYYMMDD-HHmm 时间戳 */
+export function defaultFolderName(): string {
   const d = new Date();
   const p = (n: number): string => String(n).padStart(2, '0');
-  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
-  const host = (hostname || 'unknown').replace(/[^\w.-]/g, '_');
-  return `ImageGrab/${host}-${stamp}`;
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+}
+
+/**
+ * 生成归档子目录名：ImageGrab/{自定义名或时间戳}。
+ * 自定义名只保留文件名安全字符，非法字符替换为下划线。
+ */
+export function buildFolderName(custom?: string): string {
+  const name = (custom || '')
+    .trim()
+    .replace(/[\\/:*?"<>|]/g, '_')
+    .replace(/^\.+/, '')
+    .slice(0, 80);
+  return `ImageGrab/${name || defaultFolderName()}`;
 }
 
 export async function openDownloadsFolder(): Promise<void> {

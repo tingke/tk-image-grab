@@ -10,6 +10,7 @@ import {
   type ConvertTarget,
   type DownloadProgress,
   buildFolderName,
+  defaultFolderName,
   downloadImages,
   openDownloadsFolder,
 } from '@/utils/downloader';
@@ -18,6 +19,7 @@ type Status = 'idle' | 'scanning' | 'ready' | 'empty' | 'error';
 type Layout = 'grid2' | 'grid3' | 'list';
 
 interface Prefs {
+  /** 旧版字段：仅用于升级迁移，把档位值写进自定义输入框后即弃用 */
   sizePreset: number;
   customWidth: string;
   customHeight: string;
@@ -71,17 +73,18 @@ const downloading = ref(false);
 const progress = ref<DownloadProgress | null>(null);
 const lastFolder = ref('');
 const showFilters = ref(true);
+// 归档子目录名（ImageGrab/ 下的一级目录），默认时间戳，每次扫描重新生成
+const folderName = ref('');
 
 const availableFormats = computed(() =>
   [...new Set(images.value.map(i => i.ext))].sort(),
 );
 
 const filtered = computed(() => {
-  const preset = SIZE_PRESETS[prefs.value.sizePreset]
-    ?? { label: '不限', w: 0, h: 0 };
-  // 自定义宽高优先，留空则回落到预设档位
-  const minW = Number(prefs.value.customWidth) || preset.w;
-  const minH = Number(prefs.value.customHeight) || preset.h;
+  // 输入框是唯一事实来源（预设按钮只是把档位值填进输入框）。
+  // 语义是下限：填 1000 表示保留宽度 ≥ 1000 的图片。
+  const minW = Number(prefs.value.customWidth) || 0;
+  const minH = Number(prefs.value.customHeight) || 0;
   const keywords = prefs.value.urlKeyword
     .split(',')
     .map(s => s.trim().toLowerCase())
@@ -90,17 +93,14 @@ const filtered = computed(() => {
 
   return images.value
     .filter((img) => {
-      if (img.width === 0 && img.height === 0) {
-        if (prefs.value.hideUnknownSize)
-          return false;
-      }
-      else {
-        // 只知其一维度时，只对已知的那个维度做筛选
-        if (minW > 0 && img.width > 0 && img.width < minW)
-          return false;
-        if (minH > 0 && img.height > 0 && img.height < minH)
-          return false;
-      }
+      // 尺寸筛选是硬下限：宽度/高度未知时无法证明达标，一律不命中。
+      // 否则探测失败的小图会顶着「尺寸未知」混进 ≥1920 的结果里
+      if (minW > 0 && (img.width === 0 || img.width < minW))
+        return false;
+      if (minH > 0 && (img.height === 0 || img.height < minH))
+        return false;
+      if (prefs.value.hideUnknownSize && img.width === 0 && img.height === 0)
+        return false;
 
       if (keywords.length) {
         const lower = img.url.toLowerCase();
@@ -145,11 +145,30 @@ const needsQuality = computed(
   () => prefs.value.convert === 'jpeg' || prefs.value.convert === 'webp',
 );
 
+/**
+ * 预设与自定义输入框双向联动：
+ *   - 点预设 → 把档位值填进输入框（「不限」清空）；
+ *   - 手改输入框 → 命中某档位就高亮它，都不命中就是纯自定义状态。
+ * 高亮完全由当前值推导，不存在两套独立状态。
+ */
+const activePresetIndex = computed(() => {
+  const w = Number(prefs.value.customWidth) || 0;
+  const h = Number(prefs.value.customHeight) || 0;
+  return SIZE_PRESETS.findIndex(p => p.w === w && p.h === h);
+});
+
+function applyPreset(index: number): void {
+  const p = SIZE_PRESETS[index] ?? SIZE_PRESETS[0]!;
+  prefs.value.customWidth = p.w ? String(p.w) : '';
+  prefs.value.customHeight = p.h ? String(p.h) : '';
+}
+
 async function scan(): Promise<void> {
   status.value = 'scanning';
   errorMsg.value = '';
   rawError.value = '';
   lastFolder.value = '';
+  folderName.value = defaultFolderName();
   progress.value = null;
   try {
     const [tab] = await browser.tabs.query({
@@ -162,6 +181,8 @@ async function scan(): Promise<void> {
     if (!tab.url || !/^https?:/.test(tab.url))
       throw new Error('只能扫描 http/https 网页，浏览器内部页面与本地文件暂不支持');
 
+    // 采集函数内部会对候选图片做真实尺寸探测（最多约 15 秒），
+    // 大页面上"扫描中"多停留几秒是正常的，结果拿到时尺寸已可用
     const injection = await browser.scripting.executeScript({
       target: { tabId: tab.id },
       func: collectPageImages,
@@ -227,7 +248,7 @@ async function download(): Promise<void> {
     return;
   downloading.value = true;
   progress.value = null;
-  const folder = buildFolderName(siteHost.value);
+  const folder = buildFolderName(folderName.value);
   try {
     await downloadImages(selectedList.value, {
       folder,
@@ -246,6 +267,16 @@ onMounted(async () => {
   const stored = await browser.storage.local.get(PREFS_KEY);
   if (stored[PREFS_KEY])
     Object.assign(prefs.value, stored[PREFS_KEY]);
+  // 旧版迁移：旧版预设档位与自定义输入互不相干（输入留空回落档位）。
+  // 新版以输入框为准，启动时把旧档位值写进输入框，避免升级后筛选悄悄失效。
+  if (
+    !prefs.value.customWidth
+    && !prefs.value.customHeight
+    && prefs.value.sizePreset > 0
+  ) {
+    applyPreset(prefs.value.sizePreset);
+  }
+  prefs.value.sizePreset = 0;
   await scan();
 });
 
@@ -337,11 +368,12 @@ watch(
           type="button"
           class="rounded px-1.5 py-0.5 text-[11px] transition-colors"
           :class="
-            prefs.sizePreset === index
+            activePresetIndex === index
               ? 'bg-brand-dark text-white'
               : 'bg-ink-700 text-gray-400 hover:bg-ink-600'
           "
-          @click="prefs.sizePreset = index"
+          :title="preset.w ? `填入 ≥ ${preset.w} × ${preset.h}` : '清空筛选'"
+          @click="applyPreset(index)"
         >
           {{ preset.label }}
         </button>
@@ -354,7 +386,8 @@ watch(
           type="number"
           min="0"
           placeholder="宽"
-          class="w-14 rounded border border-ink-600 bg-ink-800 px-1.5 py-0.5 text-[11px] text-gray-200 outline-none focus:border-brand"
+          title="下限：保留宽度 ≥ 此值的图片"
+          class="w-20 min-w-0 rounded border border-ink-600 bg-ink-800 px-1.5 py-0.5 text-[11px] text-gray-200 outline-none [appearance:textfield] focus:border-brand [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         >
         <span class="text-[11px] text-gray-600">×</span>
         <input
@@ -362,9 +395,9 @@ watch(
           type="number"
           min="0"
           placeholder="高"
-          class="w-14 rounded border border-ink-600 bg-ink-800 px-1.5 py-0.5 text-[11px] text-gray-200 outline-none focus:border-brand"
+          title="下限：保留高度 ≥ 此值的图片"
+          class="w-20 min-w-0 rounded border border-ink-600 bg-ink-800 px-1.5 py-0.5 text-[11px] text-gray-200 outline-none [appearance:textfield] focus:border-brand [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         >
-        <span class="text-[10px] text-ink-500">留空用预设</span>
       </div>
 
       <div v-if="availableFormats.length" class="flex flex-wrap items-center gap-1">
@@ -428,6 +461,21 @@ watch(
         >
         隐藏尺寸未知的图片
       </label>
+    </div>
+
+    <div
+      v-if="status === 'ready'"
+      class="flex items-center gap-1 border-b border-ink-700 px-3 py-2"
+    >
+      <span class="shrink-0 text-[11px] text-gray-500">文件夹</span>
+      <span class="shrink-0 text-[11px] text-gray-600">ImageGrab/</span>
+      <input
+        v-model="folderName"
+        type="text"
+        placeholder="默认时间戳"
+        title="下载归档到 浏览器下载目录/ImageGrab/<名称>，留空自动用时间戳"
+        class="min-w-0 flex-1 rounded border border-ink-600 bg-ink-800 px-1.5 py-0.5 text-[11px] text-gray-200 outline-none placeholder:text-ink-500 focus:border-brand"
+      >
     </div>
 
     <div
